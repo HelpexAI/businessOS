@@ -1,0 +1,1020 @@
+// businessOS Multi-Tenant & Vertical-Isolation Prisma Schema
+// Architecture: Single PostgreSQL database first, strictly partitioned by `businessId`
+// and isolated per `BusinessType` so any vertical can be migrated to its own DB later
+// via `getDbClient(businessType)` without rewriting application logic.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================================================
+// CORE ENUMS
+// ============================================================================
+
+enum BusinessType {
+  KIRYANA
+  MEDICAL
+  ELECTRONICS
+  WHOLESALE
+  REAL_ESTATE
+}
+
+enum SubscriptionStatus {
+  TRIAL
+  ACTIVE
+  PAST_DUE
+  SUSPENDED
+  CANCELLED
+}
+
+enum StaffRole {
+  OWNER
+  MANAGER
+  CASHIER
+  STOREKEEPER
+  RECOVERY_AGENT
+  ACCOUNTANT
+  INVENTORY_CLERK
+  SALES_AGENT
+}
+
+enum PartyType {
+  CUSTOMER
+  VENDOR
+  TENANT
+  BUYER
+  SELLER
+  BOTH
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+  JAZZCASH
+  EASYPAISA
+  CARD
+  CREDIT_KHATA
+  CHEQUE
+  SPLIT
+}
+
+enum LedgerAccount {
+  CASH
+  RAAST_BANK
+  EASYPAISA_JAZZCASH
+}
+
+enum SaleStatus {
+  COMPLETED
+  HOLD
+  VOID
+  REFUNDED
+}
+
+enum InvoiceType {
+  WHOLESALE
+  RENT
+  INSTALLMENT
+  CREDIT
+  RETAIL
+  SALE
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PARTIAL
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum PurchaseStatus {
+  DRAFT
+  ORDERED
+  RECEIVED
+  PARTIAL
+  CANCELLED
+}
+
+enum KhataDirection {
+  RECEIVABLE // Party owes business (Udhhaar / Lena)
+  PAYABLE    // Business owes party (Dena)
+}
+
+enum KhataEntryType {
+  DEBIT
+  CREDIT
+  SETTLEMENT
+}
+
+enum TransactionDirection {
+  IN  // Money In
+  OUT // Money Out
+}
+
+enum TransactionSource {
+  SALE
+  INVOICE
+  INVOICE_PAYMENT
+  PURCHASE
+  KHATA
+  KHATA_RECOVERY
+  EXPENSE
+  RENT
+  RENT_INSTALLMENT
+  INSTALLMENT
+  COMMISSION
+  ADJUSTMENT
+}
+
+// Vertical-specific enums
+enum StockAdjustmentReason {
+  RATE_UPDATE
+  DAMAGE
+  EXPIRED
+  SPOILAGE
+  SHRINKAGE
+  COUNT_CORRECTION
+  OPENING_STOCK
+  RETURN_TO_SHELF
+}
+
+enum StockAuditStatus {
+  IN_PROGRESS
+  COMPLETED
+  DISCREPANCY_REVIEW
+}
+
+enum ExpiryReturnStatus {
+  PENDING
+  SUBMITTED_TO_DISTRIBUTOR
+  CREDITED
+  REJECTED
+}
+
+enum TransferStatus {
+  PENDING
+  IN_TRANSIT
+  RECEIVED
+  CANCELLED
+}
+
+enum ChallanStatus {
+  PACKED
+  DISPATCHED
+  DELIVERED
+  RETURNED
+}
+
+enum DeviceSerialStatus {
+  IN_STOCK
+  SOLD
+  ON_INSTALLMENT
+  IN_REPAIR
+  RETURNED
+}
+
+enum InstallmentStatus {
+  ACTIVE
+  COMPLETED
+  DEFAULTED
+  SETTLED_EARLY
+}
+
+enum RepairTicketStatus {
+  RECEIVED
+  DIAGNOSING
+  AWAITING_PARTS
+  REPAIRED
+  DELIVERED
+  CANCELLED
+}
+
+enum PropertyUnitType {
+  SHOP
+  APARTMENT
+  HOUSE
+  PLOT
+  OFFICE
+  WAREHOUSE
+}
+
+enum PropertyOccupancyStatus {
+  VACANT
+  RENTED
+  SOLD_INSTALLMENT
+  SOLD_FULL
+  MAINTENANCE
+}
+
+enum MeterBillStatus {
+  UNPAID
+  PARTIAL
+  PAID
+}
+
+enum CommissionStatus {
+  PENDING
+  APPROVED
+  PAID
+  CANCELLED
+}
+
+// ============================================================================
+// PLATFORM IDENTITY, WORKSPACES & RBAC
+// ============================================================================
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  phone        String?  @unique
+  fullName     String
+  passwordHash String
+  isSuperAdmin Boolean  @default(false)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  ownedWorkspaces BusinessWorkspace[] @relation("WorkspaceOwner")
+  staffMemberships BusinessStaff[]
+}
+
+model BusinessWorkspace {
+  id                 String             @id @default(uuid()) @db.Uuid
+  ownerId            String             @db.Uuid
+  name               String
+  slug               String             @unique
+  businessType       BusinessType
+  phone              String?
+  address            String?
+  city               String?
+  ntnNumber          String?
+  monthlyPricePkr    Int                // 2000, 3000, or 4500 PKR
+  trialEndsAt        DateTime
+  subscriptionStatus SubscriptionStatus @default(TRIAL)
+  disabledTabs       String[]           @default([]) // Rare admin tab overrides
+  receiptHeader      String?
+  receiptFooter      String?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  owner User @relation("WorkspaceOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+
+  // Core & universal relations
+  staff             BusinessStaff[]
+  inventoryItems    InventoryItem[]
+  parties           Party[]
+  sales             Sale[]
+  saleItems         SaleItem[]
+  invoices          Invoice[]
+  invoiceItems      InvoiceItem[]
+  purchases         Purchase[]
+  purchaseItems     PurchaseItem[]
+  khataEntries      KhataEntry[]
+  expenses          Expense[]
+  transactions      Transaction[]
+  dailyMetrics      DailyBusinessMetric[]
+
+  // Kiryana vertical
+  stockAdjustments  StockAdjustment[]
+  stockAudits       StockAudit[]
+
+  // Medical vertical
+  medicineBatches   MedicineBatch[]
+  expiryReturns     ExpiryReturn[]
+  controlledLogs    ControlledDispensingLog[]
+
+  // Wholesale vertical
+  godowns           Godown[]
+  stockTransfers    StockTransfer[]
+  salesRoutes       SalesRoute[]
+  dispatchChallans  DispatchChallan[]
+
+  // Electronics vertical
+  deviceSerials     DeviceSerial[]
+  installmentPlans  InstallmentPlan[]
+  repairTickets     RepairTicket[]
+
+  // Real Estate vertical
+  propertyUnits     PropertyUnit[]
+  rentMeterBills    RentMeterBill[]
+  propertyInstallments PropertyInstallment[]
+  agentCommissions  AgentCommission[]
+
+  @@index([ownerId, createdAt])
+  @@index([businessType, subscriptionStatus])
+}
+
+model BusinessStaff {
+  id          String    @id @default(uuid()) @db.Uuid
+  businessId  String    @db.Uuid
+  userId      String    @db.Uuid
+  role        StaffRole @default(CASHIER)
+  permissions String[]  @default([])
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  business BusinessWorkspace @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user     User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, userId])
+  @@index([businessId, role, isActive])
+}
+
+// ============================================================================
+// UNIVERSAL FINANCIAL & OPERATIONAL MODELS (Business-Scoped)
+// ============================================================================
+
+model InventoryItem {
+  id             String   @id @default(uuid()) @db.Uuid
+  businessId     String   @db.Uuid
+  sku            String?
+  barcode        String?
+  name           String
+  category       String?
+  unit           String   @default("PCS") // PCS, KG, GRAM, PACK, BOX, STRIP
+  costPrice      Decimal  @default(0) @db.Decimal(14, 2)
+  salePrice      Decimal  @default(0) @db.Decimal(14, 2)
+  wholesalePrice Decimal? @db.Decimal(14, 2)
+  stockQty       Decimal  @default(0) @db.Decimal(12, 3)
+  reorderLevel   Decimal  @default(0) @db.Decimal(12, 3)
+  taxRate        Decimal  @default(0) @db.Decimal(5, 2)
+  isActive       Boolean  @default(true)
+  metadata       Json?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  business      BusinessWorkspace @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  saleItems     SaleItem[]
+  invoiceItems  InvoiceItem[]
+  purchaseItems PurchaseItem[]
+
+  @@unique([businessId, sku])
+  @@index([businessId, name])
+  @@index([businessId, barcode])
+  @@index([businessId, isActive, stockQty])
+}
+
+model Party {
+  id             String         @id @default(uuid()) @db.Uuid
+  businessId     String         @db.Uuid
+  partyType      PartyType      @default(CUSTOMER)
+  name           String
+  phone          String?
+  cnic           String?
+  address        String?
+  city           String?
+  creditLimit    Decimal        @default(0) @db.Decimal(14, 2)
+  currentBalance Decimal        @default(0) @db.Decimal(14, 2) // Positive = receivable, Negative = payable
+  balanceDir     KhataDirection @default(RECEIVABLE)
+  notes          String?
+  isActive       Boolean        @default(true)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  business     BusinessWorkspace @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  sales        Sale[]
+  invoices     Invoice[]
+  purchases    Purchase[]
+  khataEntries KhataEntry[]
+  transactions Transaction[]
+
+  @@index([businessId, partyType, isActive])
+  @@index([businessId, name])
+  @@index([businessId, phone])
+}
+
+model Sale {
+  id            String        @id @default(uuid()) @db.Uuid
+  businessId    String        @db.Uuid
+  partyId       String?       @db.Uuid
+  receiptNo     String
+  status        SaleStatus    @default(COMPLETED)
+  paymentMethod PaymentMethod @default(CASH)
+  subtotal      Decimal       @db.Decimal(14, 2)
+  discountTotal Decimal       @default(0) @db.Decimal(14, 2)
+  taxTotal      Decimal       @default(0) @db.Decimal(14, 2)
+  grandTotal    Decimal       @db.Decimal(14, 2)
+  paidAmount    Decimal       @default(0) @db.Decimal(14, 2)
+  changeAmount  Decimal       @default(0) @db.Decimal(14, 2)
+  receiptFormat String        @default("THERMAL_80MM") // THERMAL_80MM | THERMAL_58MM | A4
+  receiptData   Json?         // Snapshot for thermal / A4 reprint
+  cashierName   String?
+  notes         String?
+  soldAt        DateTime      @default(now())
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  business BusinessWorkspace @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  party    Party?            @relation(fields: [partyId], references: [id], onDelete: SetNull)
+  items    SaleItem[]
+
+  @@unique([businessId, receiptNo])
+  @@index([businessId, soldAt])
+  @@index([businessId, status, createdAt])
+  @@index([businessId, partyId])
+}
+
+model SaleItem {
+  id              String   @id @default(uuid()) @db.Uuid
+  businessId      String   @db.Uuid
+  saleId          String   @db.Uuid
+  inventoryItemId String?  @db.Uuid
+  itemName        String
+  unit            String   @default("PCS")
+  quantity        Decimal  @db.Decimal(12, 3)
+  unitPrice       Decimal  @db.Decimal(14, 2)
+  costPrice       Decimal  @default(0) @db.Decimal(14, 2)
+  discountAmount  Decimal  @default(0) @db.Decimal(14, 2)
+  lineTotal       Decimal  @db.Decimal(14, 2)
+  createdAt       DateTime @default(now())
+
+  business      BusinessWorkspace @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  sale          Sale              @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  inventoryItem InventoryItem?    @relation(fields: [inventoryItemId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, saleId])
+  @@index([businessId, inventoryItemId])
+}
+
+model Invoice {
+  id            String        @id @default(uuid()) @db.Uuid
+  businessId    String        @db.Uuid
+  partyId       String?       @db.Uuid
+  invoiceNo     String
+  invoiceType   InvoiceType   @default(CREDIT)
+  status        InvoiceStatus @default(ISSUED)
+  issueDate     DateTime      @default(now())
+  dueDate       DateTime?
+  subtotal      Decimal       @db.Decimal(14, 2)
+  discountTotal Decimal       @default(0) @db.Decimal(14, 2)
+  taxTotal      Decimal       @default(0) @db.Decimal(14, 2)
+  grandTotal    Decimal       @db.Decimal(14, 2)
+  paidAmount    Decimal       @default(0) @db.Decimal(14, 2)
+  balanceDue    Decimal       @default(0) @db.Decimal(14, 2)
+  referenceId   String?       @db.Uuid // Optional vertical entity ref (no cross-vertical FK)
+  notes         String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  business BusinessWorkspace @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  party    Party?            @relation(fields: [partyId], references: [id], onDelete: SetNull)
+  items    InvoiceItem[]
+
+  @@unique([businessId, invoiceNo])
+  @@index([businessId, status, dueDate])
+  @@index([businessId, invoiceType, createdAt])
+  @@index([businessId, partyId])
+}
+
+model InvoiceItem {
+  id              String   @id @default(uuid()) @db.Uuid
+  businessId      String   @db.Uuid
+  invoiceId       String   @db.Uuid
+  inventoryItemId String?  @db.Uuid
+  propertyUnitId  String?  @db.Uuid
+  description     String
+  quantity        Decimal  @db.Decimal(12, 3)
+  unitPrice       Decimal  @db.Decimal(14, 2)
+  taxAmount       Decimal  @default(0) @db.Decimal(14, 2)
+  lineTotal       Decimal  @db.Decimal(14, 2)
+  createdAt       DateTime @default(now())
+
+  business      BusinessWorkspace @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  invoice       Invoice           @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  inventoryItem InventoryItem?    @relation(fields: [inventoryItemId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, invoiceId])
+  @@index([businessId, inventoryItemId])
+  @@index([businessId, propertyUnitId])
+}
+
+model Purchase {
+  id          String         @id @default(uuid()) @db.Uuid
+  businessId  String         @db.Uuid
+  partyId     String?        @db.Uuid
+  billNo      String
+  status      PurchaseStatus @default(RECEIVED)
+  subtotal    Decimal        @db.Decimal(14, 2)
+  taxTotal    Decimal        @default(0) @db.Decimal(14, 2)
+  grandTotal  Decimal        @db.Decimal(14, 2)
+  paidAmount  Decimal        @default(0) @db.Decimal(14, 2)
+  purchasedAt DateTime       @default(now())
+  notes       String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  business BusinessWorkspace @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  party    Party?            @relation(fields: [partyId], references: [id], onDelete: SetNull)
+  items    PurchaseItem[]
+
+  @@unique([businessId, billNo])
+  @@index([businessId, purchasedAt])
+  @@index([businessId, status])
+  @@index([businessId, partyId])
+}
+
+model PurchaseItem {
+  id              String   @id @default(uuid()) @db.Uuid
+  businessId      String   @db.Uuid
+  purchaseId      String   @db.Uuid
+  inventoryItemId String?  @db.Uuid
+  itemName        String
+  quantity        Decimal  @db.Decimal(12, 3)
+  unitCost        Decimal  @db.Decimal(14, 2)
+  lineTotal       Decimal  @db.Decimal(14, 2)
+  createdAt       DateTime @default(now())
+
+  business      BusinessWorkspace @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  purchase      Purchase          @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  inventoryItem InventoryItem?    @relation(fields: [inventoryItemId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, purchaseId])
+  @@index([businessId, inventoryItemId])
+}
+
+model KhataEntry {
+  id           String         @id @default(uuid()) @db.Uuid
+  businessId   String         @db.Uuid
+  partyId      String         @db.Uuid
+  direction    KhataDirection
+  entryType    KhataEntryType
+  amount       Decimal        @db.Decimal(14, 2)
+  balanceAfter Decimal        @db.Decimal(14, 2)
+  referenceNo  String?
+  description  String?
+  entryDate    DateTime       @default(now())
+  createdAt    DateTime       @default(now())
+
+  business BusinessWorkspace @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  party    Party             @relation(fields: [partyId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, partyId, entryDate])
+  @@index([businessId, createdAt])
+}
+
+model Expense {
+  id            String        @id @default(uuid()) @db.Uuid
+  businessId    String        @db.Uuid
+  category      String
+  title         String
+  amount        Decimal       @db.Decimal(14, 2)
+  paymentMethod PaymentMethod @default(CASH)
+  expenseDate   DateTime      @default(now())
+  notes         String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  business BusinessWorkspace @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, expenseDate])
+  @@index([businessId, category])
+}
+
+model Transaction {
+  id            String               @id @default(uuid()) @db.Uuid
+  businessId    String               @db.Uuid
+  partyId       String?              @db.Uuid
+  txnCode       String
+  direction     TransactionDirection
+  source        TransactionSource
+  account       LedgerAccount        @default(CASH)
+  paymentMethod PaymentMethod        @default(CASH)
+  amount        Decimal              @db.Decimal(14, 2)
+  partyName     String?
+  referenceNo   String?
+  referenceId   String?              @db.Uuid
+  description   String?
+  occurredAt    DateTime             @default(now())
+  createdAt     DateTime             @default(now())
+
+  business BusinessWorkspace @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  party    Party?            @relation(fields: [partyId], references: [id], onDelete: SetNull)
+
+  @@unique([businessId, txnCode])
+  @@index([businessId, occurredAt])
+  @@index([businessId, direction, occurredAt])
+  @@index([businessId, source, createdAt])
+  @@index([businessId, account, occurredAt])
+  @@index([businessId, partyId])
+}
+
+model DailyBusinessMetric {
+  id              String   @id @default(uuid()) @db.Uuid
+  businessId      String   @db.Uuid
+  metricDate      DateTime @db.Date
+  salesCount      Int      @default(0)
+  grossSales      Decimal  @default(0) @db.Decimal(14, 2)
+  cogsTotal       Decimal  @default(0) @db.Decimal(14, 2)
+  cashInTotal     Decimal  @default(0) @db.Decimal(14, 2)
+  cashOutTotal    Decimal  @default(0) @db.Decimal(14, 2)
+  expensesTotal   Decimal  @default(0) @db.Decimal(14, 2)
+  purchasesTotal  Decimal  @default(0) @db.Decimal(14, 2)
+  khataIssued     Decimal  @default(0) @db.Decimal(14, 2)
+  khataCollected  Decimal  @default(0) @db.Decimal(14, 2)
+  estimatedProfit Decimal  @default(0) @db.Decimal(14, 2)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  business BusinessWorkspace @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, metricDate])
+  @@index([businessId, metricDate])
+}
+
+// ============================================================================
+// VERTICAL-SPECIFIC MODELS (Strictly Isolated by businessId, No Cross-Vertical FKs)
+// ============================================================================
+
+// --- 1. KIRYANA ---
+
+model StockAdjustment {
+  id              String                @id @default(uuid()) @db.Uuid
+  businessId      String                @db.Uuid
+  inventoryItemId String                @db.Uuid
+  reason          StockAdjustmentReason
+  quantityDelta   Decimal               @db.Decimal(12, 3)
+  previousStock   Decimal               @db.Decimal(12, 3)
+  newStock        Decimal               @db.Decimal(12, 3)
+  notes           String?
+  adjustedBy      String?
+  createdAt       DateTime              @default(now())
+
+  business BusinessWorkspace @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, createdAt])
+  @@index([businessId, inventoryItemId])
+}
+
+model StockAudit {
+  id                String           @id @default(uuid()) @db.Uuid
+  businessId        String           @db.Uuid
+  auditTitle        String
+  status            StockAuditStatus @default(IN_PROGRESS)
+  totalItemsChecked Int              @default(0)
+  discrepancyCount  Int              @default(0)
+  varianceValuePkr  Decimal          @default(0) @db.Decimal(14, 2)
+  snapshot          Json?
+  auditedAt         DateTime         @default(now())
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  business BusinessWorkspace @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, auditedAt])
+  @@index([businessId, status])
+}
+
+// --- 2. MEDICAL ---
+
+model MedicineBatch {
+  id              String   @id @default(uuid()) @db.Uuid
+  businessId      String   @db.Uuid
+  inventoryItemId String   @db.Uuid
+  partyId         String?  @db.Uuid
+  vendorName      String?
+  batchNumber     String
+  manufacturer    String?
+  formulaName     String?
+  expiryDate      DateTime @db.Date
+  receivedAt      DateTime @default(now())
+  quantityOnHand  Decimal  @db.Decimal(12, 3)
+  purchaseRate    Decimal  @db.Decimal(14, 2)
+  mrpRate         Decimal  @db.Decimal(14, 2)
+  paidAmount      Decimal  @default(0) @db.Decimal(14, 2)
+  isNarcotic      Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  business BusinessWorkspace @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, inventoryItemId, batchNumber])
+  @@index([businessId, expiryDate])
+  @@index([businessId, isNarcotic])
+  @@index([businessId, partyId])
+}
+
+model ExpiryReturn {
+  id              String             @id @default(uuid()) @db.Uuid
+  businessId      String             @db.Uuid
+  medicineBatchId String             @db.Uuid
+  distributorName String?
+  quantity        Decimal            @db.Decimal(12, 3)
+  claimAmount     Decimal            @db.Decimal(14, 2)
+  status          ExpiryReturnStatus @default(PENDING)
+  stockDeducted   Boolean            @default(false)
+  returnedAt      DateTime           @default(now())
+  notes           String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  business BusinessWorkspace @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, status, returnedAt])
+  @@index([businessId, medicineBatchId])
+}
+
+model ControlledDispensingLog {
+  id                String   @id @default(uuid()) @db.Uuid
+  businessId        String   @db.Uuid
+  medicineBatchId   String?  @db.Uuid
+  medicineName      String
+  patientName       String
+  patientCnic       String?
+  prescriberName    String
+  prescriptionRef   String?
+  quantityDispensed Decimal  @db.Decimal(12, 3)
+  dispensedAt       DateTime @default(now())
+  createdAt         DateTime @default(now())
+
+  business BusinessWorkspace @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, dispensedAt])
+  @@index([businessId, medicineBatchId])
+}
+
+// --- 3. WHOLESALE ---
+
+model Godown {
+  id          String   @id @default(uuid()) @db.Uuid
+  businessId  String   @db.Uuid
+  name        String
+  code        String
+  location    String?
+  managerName String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  business BusinessWorkspace @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, code])
+  @@index([businessId, isActive])
+}
+
+model StockTransfer {
+  id              String         @id @default(uuid()) @db.Uuid
+  businessId      String         @db.Uuid
+  fromGodownId    String         @db.Uuid
+  toGodownId      String         @db.Uuid
+  inventoryItemId String         @db.Uuid
+  quantity        Decimal        @db.Decimal(12, 3)
+  status          TransferStatus @default(PENDING)
+  transferredAt   DateTime       @default(now())
+  notes           String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  business BusinessWorkspace @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, status, transferredAt])
+  @@index([businessId, fromGodownId, toGodownId])
+}
+
+model SalesRoute {
+  id           String   @id @default(uuid()) @db.Uuid
+  businessId   String   @db.Uuid
+  routeName    String
+  areaCoverage String?
+  assignedRep  String?
+  visitDay     String?
+  creditLimit  Decimal  @default(0) @db.Decimal(14, 2)
+  dueBalance   Decimal  @default(0) @db.Decimal(14, 2)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  business BusinessWorkspace @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, isActive])
+}
+
+model DispatchChallan {
+  id            String        @id @default(uuid()) @db.Uuid
+  businessId    String        @db.Uuid
+  challanNo     String
+  challanType   String        @default("DISPATCH") // DISPATCH | SALES_RETURN
+  salesRouteId  String?       @db.Uuid
+  godownId      String?       @db.Uuid
+  partyId       String?       @db.Uuid
+  vehicleNo     String?
+  driverName    String?
+  creditAmount  Decimal       @default(0) @db.Decimal(14, 2)
+  status        ChallanStatus @default(PACKED)
+  dispatchedAt  DateTime?
+  deliveredAt   DateTime?
+  manifestItems Json?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  business BusinessWorkspace @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, challanNo])
+  @@index([businessId, status, createdAt])
+}
+
+// --- 4. ELECTRONICS ---
+
+model DeviceSerial {
+  id              String             @id @default(uuid()) @db.Uuid
+  businessId      String             @db.Uuid
+  inventoryItemId String             @db.Uuid
+  imeiOrSerial    String
+  secondaryImei   String?
+  brandModel      String
+  warrantyMonths  Int                @default(12)
+  warrantyEndsAt  DateTime?
+  status          DeviceSerialStatus @default(IN_STOCK)
+  soldSaleId      String?            @db.Uuid
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  business BusinessWorkspace @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, imeiOrSerial])
+  @@index([businessId, status])
+  @@index([businessId, inventoryItemId])
+}
+
+model InstallmentPlan {
+  id                 String            @id @default(uuid()) @db.Uuid
+  businessId         String            @db.Uuid
+  partyId            String            @db.Uuid
+  deviceSerialId     String?           @db.Uuid
+  planNo             String
+  customerCnic       String?
+  principalAmount    Decimal           @db.Decimal(14, 2)
+  downPayment        Decimal           @default(0) @db.Decimal(14, 2)
+  markupAmount       Decimal           @default(0) @db.Decimal(14, 2)
+  totalPayable       Decimal           @db.Decimal(14, 2)
+  paidAmount         Decimal           @default(0) @db.Decimal(14, 2)
+  tenureMonths       Int
+  monthlyInstallment Decimal           @db.Decimal(14, 2)
+  nextDueDate        DateTime?
+  guarantorName      String?
+  guarantorPhone     String?
+  status             InstallmentStatus @default(ACTIVE)
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  business BusinessWorkspace @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, planNo])
+  @@index([businessId, status, nextDueDate])
+  @@index([businessId, partyId])
+}
+
+model RepairTicket {
+  id              String             @id @default(uuid()) @db.Uuid
+  businessId      String             @db.Uuid
+  partyId         String?            @db.Uuid
+  ticketNo        String
+  customerName    String
+  customerPhone   String?
+  deviceName      String
+  imeiOrSerial    String?
+  faultSummary    String
+  isWarranty      Boolean            @default(false)
+  estimatedCost   Decimal            @default(0) @db.Decimal(14, 2)
+  finalCost       Decimal            @default(0) @db.Decimal(14, 2)
+  advancePaid     Decimal            @default(0) @db.Decimal(14, 2)
+  status          RepairTicketStatus @default(RECEIVED)
+  receivedAt      DateTime           @default(now())
+  completedAt     DateTime?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  business BusinessWorkspace @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, ticketNo])
+  @@index([businessId, status, receivedAt])
+}
+
+// --- 5. REAL ESTATE ---
+
+model PropertyUnit {
+  id             String                  @id @default(uuid()) @db.Uuid
+  businessId     String                  @db.Uuid
+  projectName    String
+  unitCode       String
+  unitType       PropertyUnitType
+  areaSize       String?                 // e.g. "5 Marla", "1200 Sq Ft"
+  monthlyRent    Decimal?                @db.Decimal(14, 2)
+  salePrice      Decimal?                @db.Decimal(14, 2)
+  securityDeposit Decimal?               @db.Decimal(14, 2)
+  tenantPartyId   String?                 @db.Uuid
+  sellerPartyId   String?                 @db.Uuid
+  purchaseId      String?                 @db.Uuid
+  occupancyStatus PropertyOccupancyStatus @default(VACANT)
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+
+  business BusinessWorkspace @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, projectName, unitCode])
+  @@index([businessId, occupancyStatus])
+  @@index([businessId, unitType])
+  @@index([businessId, sellerPartyId])
+  @@index([businessId, purchaseId])
+}
+
+model RentMeterBill {
+  id                String          @id @default(uuid()) @db.Uuid
+  businessId        String          @db.Uuid
+  propertyUnitId    String          @db.Uuid
+  partyId           String?         @db.Uuid
+  billingMonth      String          // e.g. "2026-12"
+  rentAmount        Decimal         @default(0) @db.Decimal(14, 2)
+  electricityPrev   Decimal         @default(0) @db.Decimal(12, 2)
+  electricityCurr   Decimal         @default(0) @db.Decimal(12, 2)
+  electricityAmount Decimal         @default(0) @db.Decimal(14, 2)
+  gasAmount         Decimal         @default(0) @db.Decimal(14, 2)
+  waterMaintenance  Decimal         @default(0) @db.Decimal(14, 2)
+  totalAmount       Decimal         @db.Decimal(14, 2)
+  paidAmount        Decimal         @default(0) @db.Decimal(14, 2)
+  status            MeterBillStatus @default(UNPAID)
+  dueDate           DateTime?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  business BusinessWorkspace @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, propertyUnitId, billingMonth])
+  @@index([businessId, status, billingMonth])
+}
+
+model PropertyInstallment {
+  id                String            @id @default(uuid()) @db.Uuid
+  businessId        String            @db.Uuid
+  propertyUnitId    String            @db.Uuid
+  partyId           String            @db.Uuid
+  scheduleNo        String
+  totalPrice        Decimal           @db.Decimal(14, 2)
+  bookingDownPay    Decimal           @default(0) @db.Decimal(14, 2)
+  paidAmount        Decimal           @default(0) @db.Decimal(14, 2)
+  installmentAmount Decimal           @db.Decimal(14, 2)
+  frequency         String            @default("MONTHLY") // MONTHLY | QUARTERLY
+  nextDueDate       DateTime?
+  status            InstallmentStatus @default(ACTIVE)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  business BusinessWorkspace @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, scheduleNo])
+  @@index([businessId, status, nextDueDate])
+  @@index([businessId, propertyUnitId])
+}
+
+model AgentCommission {
+  id               String           @id @default(uuid()) @db.Uuid
+  businessId       String           @db.Uuid
+  propertyUnitId   String?          @db.Uuid
+  agentName        String
+  agentPhone       String?
+  dealValue        Decimal          @db.Decimal(14, 2)
+  commissionRate   Decimal          @db.Decimal(5, 2)
+  commissionAmount Decimal          @db.Decimal(14, 2)
+  paidAmount       Decimal          @default(0) @db.Decimal(14, 2)
+  status           CommissionStatus @default(PENDING)
+  dealDate         DateTime         @default(now())
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  business BusinessWorkspace @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, status, dealDate])
+  @@index([businessId, agentName])
+}
+
+// ============================================================================
+// PLATFORM ADMIN GOVERNANCE & SUBSCRIPTION BILLING
+// ============================================================================
+
+model BusinessTypeTabConfig {
+  businessType BusinessType @id
+  disabledTabs String[]     @default([])
+  updatedAt    DateTime     @updatedAt
+}
+
+model SubscriptionPayment {
+  id            String        @id @default(uuid()) @db.Uuid
+  businessId    String        @db.Uuid
+  amountPkr     Decimal       @db.Decimal(14, 2)
+  paymentMethod LedgerAccount @default(RAAST_BANK)
+  referenceNo   String?
+  monthsAdded   Int           @default(1)
+  recordedBy    String?
+  notes         String?
+  paidAt        DateTime      @default(now())
+  createdAt     DateTime      @default(now())
+
+  @@index([businessId, paidAt])
+}
