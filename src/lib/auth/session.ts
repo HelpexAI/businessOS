@@ -8,6 +8,7 @@ const REMEMBER_ME_MAX_AGE_SECONDS = 60 * 60 * 24 * 30; // 30 days
 export interface SessionPayload {
   sub: string;
   email: string;
+  username?: string | null;
   fullName: string;
   isSuperAdmin: boolean;
 }
@@ -32,6 +33,7 @@ export async function createSessionToken(
   const maxAge = keepSignedIn ? REMEMBER_ME_MAX_AGE_SECONDS : DEFAULT_MAX_AGE_SECONDS;
   const token = await new SignJWT({
     email: payload.email,
+    username: payload.username ?? null,
     fullName: payload.fullName,
     isSuperAdmin: payload.isSuperAdmin,
   })
@@ -59,6 +61,7 @@ export async function verifySessionToken(token: string): Promise<SessionPayload 
     return {
       sub: payload.sub,
       email: payload.email,
+      username: typeof payload.username === "string" ? payload.username : null,
       fullName: payload.fullName,
       isSuperAdmin: Boolean(payload.isSuperAdmin),
     };

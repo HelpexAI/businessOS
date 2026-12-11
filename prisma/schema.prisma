@@ -231,18 +231,22 @@ enum CommissionStatus {
 // ============================================================================
 
 model User {
-  id           String   @id @default(uuid()) @db.Uuid
-  email        String   @unique
-  phone        String?  @unique
-  fullName     String
-  passwordHash String
-  isSuperAdmin Boolean  @default(false)
-  isActive     Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id              String    @id @default(uuid()) @db.Uuid
+  email           String    @unique
+  username        String?
+  phone           String?   @unique
+  fullName        String
+  passwordHash    String
+  emailVerifiedAt DateTime?
+  isSuperAdmin    Boolean   @default(false)
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   ownedWorkspaces BusinessWorkspace[] @relation("WorkspaceOwner")
   staffMemberships BusinessStaff[]
+
+  @@index([username])
 }
 
 model BusinessWorkspace {
@@ -1001,6 +1005,7 @@ model AgentCommission {
 model BusinessTypeTabConfig {
   businessType BusinessType @id
   disabledTabs String[]     @default([])
+  isSuspended  Boolean      @default(false)
   updatedAt    DateTime     @updatedAt
 }
 
@@ -1017,4 +1022,23 @@ model SubscriptionPayment {
   createdAt     DateTime      @default(now())
 
   @@index([businessId, paidAt])
+}
+
+enum OtpPurpose {
+  SIGNUP
+  PASSWORD_RESET
+}
+
+model EmailOtp {
+  id          String     @id @default(uuid()) @db.Uuid
+  email       String
+  purpose     OtpPurpose
+  codeHash    String
+  attempts    Int        @default(0)
+  maxAttempts Int        @default(5)
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  createdAt   DateTime   @default(now())
+
+  @@index([email, purpose, createdAt])
 }

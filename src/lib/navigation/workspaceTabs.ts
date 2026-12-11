@@ -48,8 +48,8 @@ export interface BusinessTypeMeta {
 export const BUSINESS_TYPE_META: Record<BusinessType, BusinessTypeMeta> = {
   KIRYANA: {
     type: "KIRYANA",
-    label: "Kiryana & Retail",
-    shortLabel: "Kiryana",
+    label: "Retail",
+    shortLabel: "Retail",
     monthlyPricePkr: 2000,
     tagline: "Fast barcode POS, loose-weight items, customer Udhaar/Khata, and stock audits.",
     verticalModules: ["StockAdjustment", "StockAudit"],

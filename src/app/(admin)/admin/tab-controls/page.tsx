@@ -20,8 +20,16 @@ async function AdminTabControlsLoader() {
     WHOLESALE: [],
     REAL_ESTATE: [],
   };
+  const initialSuspendedByType: Record<BusinessType, boolean> = {
+    KIRYANA: false,
+    MEDICAL: false,
+    ELECTRONICS: false,
+    WHOLESALE: false,
+    REAL_ESTATE: false,
+  };
   for (const cfg of configs) {
     initialDisabledByType[cfg.businessType] = cfg.disabledTabs;
+    initialSuspendedByType[cfg.businessType] = cfg.isSuspended;
   }
 
   const workspaceCountsByType: Record<BusinessType, number> = {
@@ -38,6 +46,7 @@ async function AdminTabControlsLoader() {
   return (
     <AdminTabControlsClient
       initialDisabledByType={initialDisabledByType}
+      initialSuspendedByType={initialSuspendedByType}
       workspaceCountsByType={workspaceCountsByType}
     />
   );
@@ -48,7 +57,7 @@ export default function AdminTabControlsPage() {
     <Suspense
       fallback={
         <div className="rounded-[12px] border border-[var(--border-default)] bg-[var(--bg-card)] p-6 text-xs text-[var(--text-muted)]">
-          Loading tab controls...
+          Loading platform controls...
         </div>
       }
     >

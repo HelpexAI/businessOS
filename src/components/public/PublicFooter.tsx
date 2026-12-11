@@ -1,8 +1,15 @@
 import Link from "next/link";
-import { Layers } from "lucide-react";
-import { PUBLIC_BUSINESSES } from "@/lib/public/businesses";
+import Image from "next/image";
+import {
+  PUBLIC_BUSINESSES,
+  type PublicBusinessDefinition,
+} from "@/lib/public/businesses";
 
-export function PublicFooter() {
+export function PublicFooter({
+  businesses = PUBLIC_BUSINESSES,
+}: {
+  businesses?: readonly PublicBusinessDefinition[];
+}) {
   return (
     <footer className="border-t border-[var(--border-default)] bg-[var(--bg-card)] pt-14 pb-10">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
@@ -10,9 +17,13 @@ export function PublicFooter() {
           <div className="flex flex-col justify-between lg:col-span-4">
             <div>
               <Link href="/" className="inline-flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--accent-primary)] text-[var(--text-on-accent)]">
-                  <Layers className="h-4 w-4" strokeWidth={2} />
-                </div>
+                <Image
+                  src="/logo.png"
+                  alt="businessOS logo"
+                  width={36}
+                  height={36}
+                  className="h-9 w-9 shrink-0 rounded-[10px] object-cover"
+                />
                 <div className="flex flex-col leading-none">
                   <span className="text-base font-bold tracking-tight text-[var(--text-primary)]">
                     business<span className="text-[var(--accent-primary)]">OS</span>
@@ -37,7 +48,7 @@ export function PublicFooter() {
                 Business Types
               </div>
               <ul className="mt-4 grid grid-cols-1 gap-x-8 gap-y-2.5 text-sm text-[var(--text-muted)] sm:grid-cols-2">
-                {PUBLIC_BUSINESSES.map((biz) => (
+                {businesses.map((biz) => (
                   <li key={biz.slug}>
                     <Link
                       href={`/businesses/${biz.slug}`}

@@ -4,6 +4,7 @@ import { getSession } from "@/lib/auth/session";
 import { generateUniqueSlug, getUserWorkspaces } from "@/lib/auth/workspaces";
 import { getDbClient } from "@/lib/db/getDbClient";
 import { getMonthlyPricePkr, TRIAL_DAYS } from "@/lib/navigation/workspaceTabs";
+import { isBusinessTypeSuspended } from "@/lib/platform/businessTypeControls";
 
 const createWorkspaceSchema = z.object({
   businessName: z.string().trim().min(2, "Business name must be at least 2 characters."),
@@ -46,12 +47,22 @@ export async function POST(req: Request) {
     }
 
     const { businessName, businessType, phone, city } = parsed.data;
+    if (await isBusinessTypeSuspended(businessType)) {
+      return NextResponse.json(
+        { error: "This business type is currently suspended and unavailable." },
+        { status: 403 }
+      );
+    }
+
     const db = getDbClient();
     const monthlyPricePkr = getMonthlyPricePkr(businessType);
     const trialEndsAt = new Date(Date.now() + TRIAL_DAYS * 24 * 60 * 60 * 1000);
 
     const workspace = await db.$transaction(async (tx) => {
       const slug = await generateUniqueSlug(tx, businessName);
+      const typeConfig = await tx.businessTypeTabConfig.findUnique({
+        where: { businessType },
+      });
 
       const created = await tx.businessWorkspace.create({
         data: {
@@ -64,7 +75,7 @@ export async function POST(req: Request) {
           monthlyPricePkr,
           trialEndsAt,
           subscriptionStatus: "TRIAL",
-          disabledTabs: [],
+          disabledTabs: typeConfig?.disabledTabs ?? [],
         },
       });
 

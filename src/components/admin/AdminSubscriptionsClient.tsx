@@ -160,7 +160,7 @@ export function AdminSubscriptionsClient({
         <CardContent className="grid gap-3 p-4 sm:grid-cols-2">
           <Select value={tierFilter} onChange={(e) => setTierFilter(e.target.value)}>
             <option value="ALL">All Plan Tiers</option>
-            <option value="2000">Rs. 2,000/mo (Kiryana)</option>
+            <option value="2000">Rs. 2,000/mo (Retail)</option>
             <option value="3000">Rs. 3,000/mo (Medical / Electronics)</option>
             <option value="4500">Rs. 4,500/mo (Wholesale / Real Estate)</option>
           </Select>

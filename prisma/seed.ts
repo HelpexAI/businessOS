@@ -96,6 +96,7 @@ async function main() {
   const adminUser = await prisma.user.upsert({
     where: { email: "admin@businessos.pk" },
     update: {
+      username: "admin",
       fullName: "Platform Admin",
       passwordHash: adminPasswordHash,
       isSuperAdmin: true,
@@ -103,6 +104,7 @@ async function main() {
     },
     create: {
       email: "admin@businessos.pk",
+      username: "admin",
       fullName: "Platform Admin",
       phone: "0300-9990000",
       passwordHash: adminPasswordHash,
@@ -248,7 +250,7 @@ async function main() {
 
   console.log("Seeded businessOS accounts:", {
     demoUser: { email: demoUser.email, id: demoUser.id },
-    adminUser: { email: adminUser.email, id: adminUser.id },
+    adminUser: { username: adminUser.username, email: adminUser.email, id: adminUser.id },
     workspaces: [
       { id: kiryana.id, name: kiryana.name, type: kiryana.businessType, pricePkr: kiryana.monthlyPricePkr },
       { id: medical.id, name: medical.name, type: medical.businessType, pricePkr: medical.monthlyPricePkr },

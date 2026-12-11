@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { z } from "zod";
 import { ArrowLeft, Lock, LogOut, Plus } from "lucide-react";
@@ -86,13 +87,6 @@ export function LoginWorkspaceClient({
 
       const nextWorkspaces: UserWorkspaceRecord[] = data.workspaces ?? [];
 
-      // Platform admin with no business workspaces -> route directly to /admin
-      if (data.user?.isSuperAdmin && nextWorkspaces.length === 0) {
-        router.push("/admin");
-        router.refresh();
-        return;
-      }
-
       // Single workspace -> route directly to its dashboard
       if (nextWorkspaces.length === 1) {
         router.push(`/${nextWorkspaces[0].id}/dashboard`);
@@ -140,9 +134,18 @@ export function LoginWorkspaceClient({
             <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
             <span>Back to Home</span>
           </Link>
-          <span className="text-sm font-bold tracking-tight">
-            business<span className="text-[var(--accent-primary)]">OS</span>
-          </span>
+          <Link href="/" className="inline-flex items-center gap-2 text-sm font-bold tracking-tight">
+            <Image
+              src="/logo.png"
+              alt="businessOS logo"
+              width={24}
+              height={24}
+              className="h-6 w-6 shrink-0 rounded-[6px] object-cover"
+            />
+            <span>
+              business<span className="text-[var(--accent-primary)]">OS</span>
+            </span>
+          </Link>
         </div>
         <ThemeToggle />
       </div>
@@ -187,15 +190,23 @@ export function LoginWorkspaceClient({
                     error={fieldErrors.password}
                   />
 
-                  <label className="flex items-center gap-2 text-xs text-[var(--text-muted)] cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={keepSignedIn}
-                      onChange={(e) => setKeepSignedIn(e.target.checked)}
-                      className="h-4 w-4 rounded-[4px] border border-[var(--border-default)] accent-[var(--accent-primary)]"
-                    />
-                    <span>Keep me signed in</span>
-                  </label>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="flex items-center gap-2 text-xs text-[var(--text-muted)] cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={keepSignedIn}
+                        onChange={(e) => setKeepSignedIn(e.target.checked)}
+                        className="h-4 w-4 rounded-[4px] border border-[var(--border-default)] accent-[var(--accent-primary)]"
+                      />
+                      <span>Keep me signed in</span>
+                    </label>
+                    <Link
+                      href="/forgot-password"
+                      className="text-xs font-semibold text-[var(--accent-primary)] hover:underline"
+                    >
+                      Forgot password?
+                    </Link>
+                  </div>
 
                   <Button type="submit" fullWidth disabled={loading}>
                     {loading ? "Signing In..." : "Sign In"}
@@ -226,14 +237,6 @@ export function LoginWorkspaceClient({
                   </CardDescription>
                 </div>
                 <div className="flex items-center gap-2">
-                  {user.isSuperAdmin ? (
-                    <Link
-                      href="/admin"
-                      className="inline-flex h-8 items-center rounded-[8px] border border-[var(--accent-primary)] bg-[var(--bg-accent-soft)] px-2.5 text-xs font-semibold text-[var(--accent-primary)]"
-                    >
-                      Admin Panel
-                    </Link>
-                  ) : null}
                   <Link
                     href="/register-business"
                     className="inline-flex h-8 items-center gap-1 rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-subtle)] px-2.5 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"

@@ -15,10 +15,6 @@ async function LoginPageLoader() {
       workspaces = [];
     }
 
-    if (session.isSuperAdmin && workspaces.length === 0) {
-      redirect("/admin");
-    }
-
     if (workspaces.length === 1) {
       redirect(`/${workspaces[0].id}/dashboard`);
     }

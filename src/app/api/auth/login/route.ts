@@ -56,17 +56,24 @@ export async function POST(req: Request) {
       );
     }
 
+    const workspaces = await getUserWorkspaces(user.id);
+    if (user.isSuperAdmin && workspaces.length === 0) {
+      return NextResponse.json(
+        { error: "Platform admin login has moved to /admin using username and password." },
+        { status: 403 }
+      );
+    }
+
     await setSessionCookie(
       {
         sub: user.id,
         email: user.email,
+        username: null,
         fullName: user.fullName,
         isSuperAdmin: user.isSuperAdmin,
       },
       keepSignedIn
     );
-
-    const workspaces = await getUserWorkspaces(user.id);
 
     return NextResponse.json({
       user: {

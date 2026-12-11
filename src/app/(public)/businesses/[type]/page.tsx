@@ -1,6 +1,8 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { connection } from "next/server";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { PublicFooter } from "@/components/public/PublicFooter";
 import { PublicHeader } from "@/components/public/PublicHeader";
@@ -13,6 +15,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui";
+import { getActivePublicBusinesses } from "@/lib/platform/businessTypeControls";
 import {
   PUBLIC_BUSINESSES,
   PUBLIC_BUSINESS_BY_SLUG,
@@ -45,19 +48,35 @@ export async function generateMetadata({ params }: BusinessPageProps): Promise<M
   };
 }
 
-export default async function BusinessTypePage({ params }: BusinessPageProps) {
-  const { type } = await params;
-  const business = PUBLIC_BUSINESS_BY_SLUG[type as BusinessSlug];
+async function BusinessTypeContent({
+  params,
+}: {
+  params: Promise<{ type: string }>;
+}) {
+  await connection();
+  const [{ type }, activeBusinesses] = await Promise.all([
+    params,
+    getActivePublicBusinesses(),
+  ]);
 
+  if (type === "kiryana") {
+    const retailActive = activeBusinesses.some((item) => item.slug === "retail");
+    if (!retailActive) {
+      notFound();
+    }
+    redirect("/businesses/retail");
+  }
+
+  const business = activeBusinesses.find((item) => item.slug === type);
   if (!business) {
     notFound();
   }
 
-  const otherBusinesses = PUBLIC_BUSINESSES.filter((item) => item.slug !== business.slug);
+  const otherBusinesses = activeBusinesses.filter((item) => item.slug !== business.slug);
 
   return (
     <div className="min-h-screen bg-[var(--bg-page)] text-[var(--text-primary)]">
-      <PublicHeader activeBusinessSlug={business.slug} />
+      <PublicHeader activeBusinessSlug={business.slug} businesses={activeBusinesses} />
 
       <main>
         {/* Full-bleed Hero extending behind the floating pill header */}
@@ -267,43 +286,53 @@ export default async function BusinessTypePage({ params }: BusinessPageProps) {
               </Link>
             </div>
 
-            <div>
-              <h2 className="text-lg font-semibold text-[var(--text-primary)]">
-                Explore other business types
-              </h2>
-              <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {otherBusinesses.map((item) => (
-                  <Link
-                    key={item.slug}
-                    href={`/businesses/${item.slug}`}
-                    className="group flex flex-col justify-between rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-5 transition-colors hover:border-[var(--accent-primary)]"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent-primary)]">
-                          {item.name}
-                        </span>
-                        <span className="text-xs font-semibold text-[var(--semantic-positive)]">
-                          Free
-                        </span>
+            {otherBusinesses.length > 0 ? (
+              <div>
+                <h2 className="text-lg font-semibold text-[var(--text-primary)]">
+                  Explore other business types
+                </h2>
+                <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  {otherBusinesses.map((item) => (
+                    <Link
+                      key={item.slug}
+                      href={`/businesses/${item.slug}`}
+                      className="group flex flex-col justify-between rounded-2xl border border-[var(--border-default)] bg-[var(--bg-card)] p-5 transition-colors hover:border-[var(--accent-primary)]"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent-primary)]">
+                            {item.name}
+                          </span>
+                          <span className="text-xs font-semibold text-[var(--semantic-positive)]">
+                            Free
+                          </span>
+                        </div>
+                        <p className="mt-2 text-xs leading-relaxed text-[var(--text-muted)]">
+                          {item.shortNavSummary}
+                        </p>
                       </div>
-                      <p className="mt-2 text-xs leading-relaxed text-[var(--text-muted)]">
-                        {item.shortNavSummary}
-                      </p>
-                    </div>
-                    <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-primary)]">
-                      <span>View details</span>
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </span>
-                  </Link>
-                ))}
+                      <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-primary)]">
+                        <span>View details</span>
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </span>
+                    </Link>
+                  ))}
+                </div>
               </div>
-            </div>
+            ) : null}
           </div>
         </section>
       </main>
 
-      <PublicFooter />
+      <PublicFooter businesses={activeBusinesses} />
     </div>
+  );
+}
+
+export default function BusinessTypePage({ params }: BusinessPageProps) {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[var(--bg-page)]" />}>
+      <BusinessTypeContent params={params} />
+    </Suspense>
   );
 }

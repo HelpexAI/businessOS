@@ -1,15 +1,18 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { verifyOtpVerificationToken } from "@/lib/auth/otp";
 import { hashPassword } from "@/lib/auth/password";
 import { setSessionCookie } from "@/lib/auth/session";
 import { generateUniqueSlug, getUserWorkspaces } from "@/lib/auth/workspaces";
 import { getDbClient } from "@/lib/db/getDbClient";
 import { getMonthlyPricePkr, TRIAL_DAYS } from "@/lib/navigation/workspaceTabs";
+import { isBusinessTypeSuspended } from "@/lib/platform/businessTypeControls";
 
 const registerSchema = z.object({
   fullName: z.string().trim().min(2, "Full name must be at least 2 characters."),
   email: z.string().trim().toLowerCase().email("Enter a valid email address."),
   password: z.string().min(6, "Password must be at least 6 characters."),
+  verificationToken: z.string().min(1, "Email OTP verification is required."),
   businessName: z.string().trim().min(2, "Business name must be at least 2 characters."),
   businessType: z.enum(["KIRYANA", "MEDICAL", "ELECTRONICS", "WHOLESALE", "REAL_ESTATE"]),
   phone: z.string().trim().min(7, "Enter a valid phone number.").optional().or(z.literal("")),
@@ -32,8 +35,38 @@ export async function POST(req: Request) {
       );
     }
 
-    const { fullName, email, password, businessName, businessType, phone, city } =
-      parsed.data;
+    const {
+      fullName,
+      email,
+      password,
+      verificationToken,
+      businessName,
+      businessType,
+      phone,
+      city,
+    } = parsed.data;
+
+    const emailVerified = await verifyOtpVerificationToken(
+      verificationToken,
+      email,
+      "SIGNUP"
+    );
+    if (!emailVerified) {
+      return NextResponse.json(
+        {
+          error:
+            "Email verification expired or invalid. Please verify your 6-digit code again.",
+        },
+        { status: 403 }
+      );
+    }
+
+    if (await isBusinessTypeSuspended(businessType)) {
+      return NextResponse.json(
+        { error: "This business type is currently suspended and cannot be registered." },
+        { status: 403 }
+      );
+    }
 
     const db = getDbClient();
     const existingUser = await db.user.findUnique({
@@ -59,6 +92,7 @@ export async function POST(req: Request) {
           fullName,
           phone: phone || null,
           passwordHash,
+          emailVerifiedAt: new Date(),
         },
         select: {
           id: true,
@@ -69,6 +103,9 @@ export async function POST(req: Request) {
       });
 
       const slug = await generateUniqueSlug(tx, businessName);
+      const typeConfig = await tx.businessTypeTabConfig.findUnique({
+        where: { businessType },
+      });
 
       const workspace = await tx.businessWorkspace.create({
         data: {
@@ -81,7 +118,7 @@ export async function POST(req: Request) {
           monthlyPricePkr,
           trialEndsAt,
           subscriptionStatus: "TRIAL",
-          disabledTabs: [],
+          disabledTabs: typeConfig?.disabledTabs ?? [],
         },
       });
 

@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import {
   ArrowLeftRight,
@@ -168,9 +169,18 @@ export function WorkspaceSidebar({
         <div className="mb-2.5 flex items-center justify-between px-1">
           <Link
             href="/"
-            className="text-sm font-bold tracking-tight text-[var(--text-primary)]"
+            className="flex items-center gap-2 text-sm font-bold tracking-tight text-[var(--text-primary)]"
           >
-            business<span className="text-[var(--accent-primary)]">OS</span>
+            <Image
+              src="/logo.png"
+              alt="businessOS logo"
+              width={24}
+              height={24}
+              className="h-6 w-6 shrink-0 rounded-[6px] object-cover"
+            />
+            <span>
+              business<span className="text-[var(--accent-primary)]">OS</span>
+            </span>
           </Link>
           <span className="rounded-[6px] border border-[var(--border-default)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[var(--text-muted)]">
             {meta.shortLabel}

@@ -36,10 +36,50 @@ export interface PlatformAdminContext {
   role: "PLATFORM_ADMIN";
 }
 
+export async function getOptionalPlatformAdmin(): Promise<PlatformAdminContext | null> {
+  const session = await getSession();
+  if (!session) {
+    return null;
+  }
+
+  const db = getDbClient();
+  const user = await db.user.findUnique({
+    where: { id: session.sub },
+    select: {
+      id: true,
+      email: true,
+      username: true,
+      fullName: true,
+      isActive: true,
+      isSuperAdmin: true,
+    },
+  });
+
+  const authorized =
+    Boolean(user?.isActive) &&
+    (Boolean(user?.isSuperAdmin) || isAllowlistedAdminEmail(session.email));
+
+  if (!authorized || !user) {
+    return null;
+  }
+
+  return {
+    session: {
+      sub: user.id,
+      email: user.email,
+      username: user.username,
+      fullName: user.fullName,
+      isSuperAdmin: user.isSuperAdmin,
+    },
+    db,
+    role: "PLATFORM_ADMIN",
+  };
+}
+
 /**
  * Verifies the active session belongs to an active, verified platform admin
  * (`User.isSuperAdmin === true` or allowlisted via `PLATFORM_ADMIN_EMAILS`).
- * Never exposes admin routes to regular business owners or staff.
+ * Redirects unauthenticated or non-admin callers to `/admin` (the admin sign-in portal).
  */
 export async function requirePlatformAdmin(
   options: { mode?: "page" | "api" } = {}
@@ -51,34 +91,16 @@ export async function requirePlatformAdmin(
     if (mode === "api") {
       throw new AdminAccessError(401, "Platform admin authentication required.");
     }
-    redirect("/login");
+    redirect("/admin");
   }
 
-  const db = getDbClient();
-  const user = await db.user.findUnique({
-    where: { id: session.sub },
-    select: {
-      id: true,
-      email: true,
-      isActive: true,
-      isSuperAdmin: true,
-    },
-  });
-
-  const authorized =
-    Boolean(user?.isActive) &&
-    (Boolean(user?.isSuperAdmin) || isAllowlistedAdminEmail(session.email));
-
-  if (!authorized) {
+  const context = await getOptionalPlatformAdmin();
+  if (!context) {
     if (mode === "api") {
       throw new AdminAccessError(403, "Platform admin privileges required.");
     }
-    redirect("/login");
+    redirect("/admin");
   }
 
-  return {
-    session,
-    db,
-    role: "PLATFORM_ADMIN",
-  };
+  return context;
 }

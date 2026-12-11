@@ -2,14 +2,21 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, ChevronDown, Layers, Menu, X } from "lucide-react";
+import Image from "next/image";
+import { ArrowRight, ChevronDown, Menu, X } from "lucide-react";
 import { ThemeToggle } from "@/components/theme/ThemeProvider";
-import { PUBLIC_BUSINESSES, type BusinessSlug } from "@/lib/public/businesses";
+import {
+  PUBLIC_BUSINESSES,
+  type BusinessSlug,
+  type PublicBusinessDefinition,
+} from "@/lib/public/businesses";
 
 export function PublicHeader({
   activeBusinessSlug,
+  businesses = PUBLIC_BUSINESSES,
 }: {
   activeBusinessSlug?: BusinessSlug;
+  businesses?: readonly PublicBusinessDefinition[];
 }) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -57,9 +64,14 @@ export function PublicHeader({
     <header className="sticky top-0 z-50 w-full px-4 pt-3 sm:px-6 sm:pt-4 lg:px-8 pointer-events-none">
       <div className="pointer-events-auto mx-auto flex max-w-6xl items-center justify-between rounded-full border border-[var(--border-default)] bg-[var(--bg-card)]/95 px-4 py-2 backdrop-blur-xl sm:px-6 sm:py-2.5">
         <Link href="/" className="group flex items-center gap-2.5 focus:outline-none">
-          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--accent-primary)] text-[var(--text-on-accent)]">
-            <Layers className="h-4 w-4" strokeWidth={2} />
-          </div>
+          <Image
+            src="/logo.png"
+            alt="businessOS logo"
+            width={36}
+            height={36}
+            className="h-9 w-9 shrink-0 rounded-[10px] object-cover"
+            priority
+          />
           <div className="flex flex-col leading-none">
             <span className="text-base font-bold tracking-tight text-[var(--text-primary)] sm:text-lg">
               business<span className="text-[var(--accent-primary)]">OS</span>
@@ -117,40 +129,46 @@ export function PublicHeader({
                   <span className="text-[var(--semantic-positive)]">Free</span>
                 </div>
                 <div className="space-y-0.5">
-                  {PUBLIC_BUSINESSES.map((biz) => {
-                    const active = activeBusinessSlug === biz.slug;
-                    return (
-                      <Link
-                        key={biz.slug}
-                        href={`/businesses/${biz.slug}`}
-                        role="menuitem"
-                        onClick={() => setDropdownOpen(false)}
-                        className={`block rounded-[10px] border px-3 py-2 transition-colors ${
-                          active
-                            ? "border-[var(--border-default)] bg-[var(--bg-accent-soft)]"
-                            : "border-transparent hover:border-[var(--border-default)] hover:bg-[var(--bg-subtle)]"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span
-                            className={`text-xs font-semibold ${
-                              active
-                                ? "text-[var(--accent-primary)]"
-                                : "text-[var(--text-primary)]"
-                            }`}
-                          >
-                            {biz.name}
-                          </span>
-                          <span className="text-[11px] font-semibold text-[var(--semantic-positive)]">
-                            Free
-                          </span>
-                        </div>
-                        <p className="mt-0.5 text-[11px] font-normal leading-snug text-[var(--text-muted)]">
-                          {biz.shortNavSummary}
-                        </p>
-                      </Link>
-                    );
-                  })}
+                  {businesses.length === 0 ? (
+                    <p className="px-3 py-2 text-xs text-[var(--text-muted)]">
+                      No business types currently enabled.
+                    </p>
+                  ) : (
+                    businesses.map((biz) => {
+                      const active = activeBusinessSlug === biz.slug;
+                      return (
+                        <Link
+                          key={biz.slug}
+                          href={`/businesses/${biz.slug}`}
+                          role="menuitem"
+                          onClick={() => setDropdownOpen(false)}
+                          className={`block rounded-[10px] border px-3 py-2 transition-colors ${
+                            active
+                              ? "border-[var(--border-default)] bg-[var(--bg-accent-soft)]"
+                              : "border-transparent hover:border-[var(--border-default)] hover:bg-[var(--bg-subtle)]"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className={`text-xs font-semibold ${
+                                active
+                                  ? "text-[var(--accent-primary)]"
+                                  : "text-[var(--text-primary)]"
+                              }`}
+                            >
+                              {biz.name}
+                            </span>
+                            <span className="text-[11px] font-semibold text-[var(--semantic-positive)]">
+                              Free
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-[11px] font-normal leading-snug text-[var(--text-muted)]">
+                            {biz.shortNavSummary}
+                          </p>
+                        </Link>
+                      );
+                    })
+                  )}
                 </div>
               </div>
             ) : null}
@@ -204,22 +222,28 @@ export function PublicHeader({
               Business Types (Free)
             </p>
             <div className="space-y-1.5">
-              {PUBLIC_BUSINESSES.map((biz) => (
-                <Link
-                  key={biz.slug}
-                  href={`/businesses/${biz.slug}`}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="block rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-subtle)] px-3 py-2"
-                >
-                  <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-primary)]">
-                    <span>{biz.name}</span>
-                    <span className="text-[var(--semantic-positive)]">Free</span>
-                  </div>
-                  <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-                    {biz.shortNavSummary}
-                  </p>
-                </Link>
-              ))}
+              {businesses.length === 0 ? (
+                <p className="text-xs text-[var(--text-muted)]">
+                  No business types currently enabled.
+                </p>
+              ) : (
+                businesses.map((biz) => (
+                  <Link
+                    key={biz.slug}
+                    href={`/businesses/${biz.slug}`}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="block rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-subtle)] px-3 py-2"
+                  >
+                    <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-primary)]">
+                      <span>{biz.name}</span>
+                      <span className="text-[var(--semantic-positive)]">Free</span>
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                      {biz.shortNavSummary}
+                    </p>
+                  </Link>
+                ))
+              )}
             </div>
 
             <div className="flex items-center justify-between border-t border-[var(--border-default)] pt-3">

@@ -145,7 +145,7 @@ export function AdminWorkspacesClient({
             onChange={(e) => setTypeFilter(e.target.value)}
           >
             <option value="ALL">All Business Types</option>
-            <option value="KIRYANA">Kiryana &amp; Retail</option>
+            <option value="KIRYANA">Retail</option>
             <option value="MEDICAL">Medical Store</option>
             <option value="ELECTRONICS">Electronics</option>
             <option value="WHOLESALE">Wholesale Dealer</option>
@@ -256,7 +256,7 @@ export function AdminWorkspacesClient({
                     value={businessType}
                     onChange={(e) => setBusinessType(e.target.value as BusinessType)}
                   >
-                    <option value="KIRYANA">Kiryana &amp; Retail (Rs. 2,000)</option>
+                    <option value="KIRYANA">Retail (Rs. 2,000)</option>
                     <option value="MEDICAL">Medical Store (Rs. 3,000)</option>
                     <option value="ELECTRONICS">Electronics (Rs. 3,000)</option>
                     <option value="WHOLESALE">Wholesale Dealer (Rs. 4,500)</option>

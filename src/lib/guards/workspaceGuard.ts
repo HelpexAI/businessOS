@@ -131,6 +131,15 @@ export async function requireWorkspaceAccess(
   const typeConfig = await metaDb.businessTypeTabConfig.findUnique({
     where: { businessType: workspaceRecord.businessType },
   });
+  if (typeConfig?.isSuspended) {
+    if (mode === "api") {
+      throw new WorkspaceAccessError(
+        403,
+        "This business type is currently suspended."
+      );
+    }
+    redirect("/login");
+  }
   const verticalDisabled = typeConfig?.disabledTabs ?? [];
   const mergedDisabledTabs = Array.from(
     new Set([...workspaceRecord.disabledTabs, ...verticalDisabled])

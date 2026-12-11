@@ -19,7 +19,7 @@ import { BUSINESS_TYPE_META } from "@/lib/navigation/workspaceTabs";
 import type { BusinessType } from "@/generated/prisma/enums";
 
 const VERTICAL_LABELS: Array<{ type: BusinessType; label: string }> = [
-  { type: "KIRYANA", label: "Kiryana" },
+  { type: "KIRYANA", label: "Retail" },
   { type: "MEDICAL", label: "Medical" },
   { type: "ELECTRONICS", label: "Electronics" },
   { type: "WHOLESALE", label: "Wholesale" },

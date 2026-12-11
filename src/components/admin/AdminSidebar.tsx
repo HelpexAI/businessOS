@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Building2,
@@ -23,7 +24,7 @@ const ADMIN_NAV_ITEMS = [
   { href: "/admin/workspaces", matchPrefix: "/admin/workspaces", label: "Workspaces", icon: Building2, exactOrOverview: false },
   { href: "/admin/users", matchPrefix: "/admin/users", label: "Users", icon: Users, exactOrOverview: false },
   { href: "/admin/subscriptions", matchPrefix: "/admin/subscriptions", label: "Subscriptions", icon: CreditCard, exactOrOverview: false },
-  { href: "/admin/tab-controls", matchPrefix: "/admin/tab-controls", label: "Tab Controls", icon: SlidersHorizontal, exactOrOverview: false },
+  { href: "/admin/tab-controls", matchPrefix: "/admin/tab-controls", label: "Controls", icon: SlidersHorizontal, exactOrOverview: false },
   { href: "/admin/db-migration", matchPrefix: "/admin/db-migration", label: "DB & Migration", icon: Database, exactOrOverview: false },
 ] as const;
 
@@ -36,7 +37,7 @@ export function AdminSidebar({ adminEmail }: { adminEmail: string }) {
 
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/login");
+    router.push("/admin");
     router.refresh();
   };
 
@@ -44,8 +45,20 @@ export function AdminSidebar({ adminEmail }: { adminEmail: string }) {
     <div className="flex h-full w-[220px] flex-col border-r border-[var(--border-default)] bg-[var(--bg-sidebar)]">
       <div className="border-b border-[var(--border-default)] p-3.5">
         <div className="flex items-center justify-between">
-          <Link href="/admin" className="text-sm font-bold tracking-tight text-[var(--text-primary)]">
-            business<span className="text-[var(--accent-primary)]">OS</span>
+          <Link
+            href="/admin"
+            className="flex items-center gap-2 text-sm font-bold tracking-tight text-[var(--text-primary)]"
+          >
+            <Image
+              src="/logo.png"
+              alt="businessOS logo"
+              width={24}
+              height={24}
+              className="h-6 w-6 shrink-0 rounded-[6px] object-cover"
+            />
+            <span>
+              business<span className="text-[var(--accent-primary)]">OS</span>
+            </span>
           </Link>
           <span className="inline-flex items-center gap-1 rounded-[6px] border border-[var(--border-default)] bg-[var(--bg-accent-soft)] px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[var(--accent-primary)]">
             <ShieldCheck className="h-3 w-3" strokeWidth={2} />

@@ -27,8 +27,17 @@ export function getTrialDaysLeft(trialEndsAtIso: string): number {
 
 export async function getUserWorkspaces(userId: string): Promise<UserWorkspaceRecord[]> {
   const db = getDbClient();
+  const suspendedConfigs = await db.businessTypeTabConfig.findMany({
+    where: { isSuspended: true },
+    select: { businessType: true },
+  });
+  const suspendedTypes = suspendedConfigs.map((c) => c.businessType);
+
   const rows = await db.businessWorkspace.findMany({
     where: {
+      ...(suspendedTypes.length > 0
+        ? { businessType: { notIn: suspendedTypes } }
+        : {}),
       OR: [
         { ownerId: userId },
         {

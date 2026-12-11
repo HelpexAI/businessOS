@@ -1,7 +1,7 @@
 import type { BusinessType } from "@/generated/prisma/enums";
 
 export type BusinessSlug =
-  | "kiryana"
+  | "retail"
   | "medical"
   | "electronics"
   | "wholesale"
@@ -32,16 +32,16 @@ export interface PublicBusinessDefinition {
 
 export const PUBLIC_BUSINESSES: readonly PublicBusinessDefinition[] = [
   {
-    slug: "kiryana",
+    slug: "retail",
     businessType: "KIRYANA",
-    name: "Kiryana & Retail",
+    name: "Retail",
     shortNavSummary: "Counter billing, loose-weight stock, shelf audits, and customer khata.",
-    headline: "Daily counter sales, stock control, and customer khata for Kiryana & Retail.",
+    headline: "Daily counter sales, stock control, and customer khata for Retail.",
     heroSummary:
       "Serve walk-in buyers in seconds with barcode and quick-pick POS, track loose-weight and packed inventory, run shelf audits, and settle household udhaar cleanly — Free.",
     cardSummary:
       "Fast counter billing, item stock and rate adjustments, shelf audits, customer khata, daily expenses, and cash tracking.",
-    snapshotTitle: "Kiryana & Retail — Daily Register",
+    snapshotTitle: "Retail — Daily Register",
     snapshotKpis: [
       { label: "Counter Sales", value: "Rs. 84,250", note: "42 receipts", tone: "positive" },
       { label: "Customer Khata", value: "Rs. 118,500", note: "14 open accounts", tone: "warning" },
@@ -279,7 +279,7 @@ export const PUBLIC_BUSINESSES: readonly PublicBusinessDefinition[] = [
 ] as const;
 
 export const PUBLIC_BUSINESS_BY_SLUG: Record<BusinessSlug, PublicBusinessDefinition> = {
-  kiryana: PUBLIC_BUSINESSES[0],
+  retail: PUBLIC_BUSINESSES[0],
   medical: PUBLIC_BUSINESSES[1],
   electronics: PUBLIC_BUSINESSES[2],
   wholesale: PUBLIC_BUSINESSES[3],

@@ -1,4 +1,6 @@
+import { Suspense } from "react";
 import Link from "next/link";
+import { connection } from "next/server";
 import {
   ArrowRight,
   Building2,
@@ -15,7 +17,8 @@ import {
 import { PublicFaq } from "@/components/public/PublicFaq";
 import { PublicFooter } from "@/components/public/PublicFooter";
 import { PublicHeader } from "@/components/public/PublicHeader";
-import { PUBLIC_BUSINESSES, type BusinessSlug } from "@/lib/public/businesses";
+import { getActivePublicBusinesses } from "@/lib/platform/businessTypeControls";
+import type { BusinessSlug } from "@/lib/public/businesses";
 
 const CORE_OPERATIONS = [
   {
@@ -45,17 +48,27 @@ const CORE_OPERATIONS = [
 ] as const;
 
 const BUSINESS_ICONS: Record<BusinessSlug, typeof ShoppingBasket> = {
-  kiryana: ShoppingBasket,
+  retail: ShoppingBasket,
   medical: FlaskConical,
   electronics: Smartphone,
   wholesale: Warehouse,
   "real-estate": Building2,
 };
 
-export default function PublicHomePage() {
+function getBentoSpanClass(index: number, total: number): string {
+  if (total <= 1) return "lg:col-span-6";
+  if (total === 2 || total === 4) return "lg:col-span-3";
+  if (total === 3) return "lg:col-span-2";
+  return index < 3 ? "lg:col-span-2" : "lg:col-span-3";
+}
+
+async function PublicHomeContent() {
+  await connection();
+  const activeBusinesses = await getActivePublicBusinesses();
+
   return (
     <div className="min-h-screen bg-[var(--bg-page)] text-[var(--text-primary)]">
-      <PublicHeader />
+      <PublicHeader businesses={activeBusinesses} />
 
       <main>
         {/* Full-bleed Hero extending behind the floating pill header */}
@@ -98,7 +111,6 @@ export default function PublicHomePage() {
               {/* Right Operational Showcase Card */}
               <div className="lg:col-span-6">
                 <div className="relative overflow-hidden rounded-3xl border border-[#262E3A] bg-[#0F1B33] p-6 sm:p-8">
-                  {/* Flat geometric SVG lines (zero gradients, zero blur) */}
                   <svg
                     className="pointer-events-none absolute inset-0 h-full w-full opacity-35"
                     viewBox="0 0 600 420"
@@ -258,66 +270,77 @@ export default function PublicHomePage() {
               </p>
             </div>
 
-            <div className="mt-12 grid grid-cols-1 gap-6 lg:grid-cols-6">
-              {PUBLIC_BUSINESSES.map((biz, index) => {
-                const Icon = BUSINESS_ICONS[biz.slug];
-                const spanClass = index < 3 ? "lg:col-span-2" : "lg:col-span-3";
-                return (
-                  <div
-                    key={biz.slug}
-                    className={`${spanClass} flex flex-col justify-between rounded-3xl border border-[var(--border-default)] bg-[var(--bg-card)] p-6 sm:p-7 transition-colors hover:border-[var(--accent-primary)]`}
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--border-default)] bg-[var(--bg-subtle)] text-[var(--accent-primary)]">
-                          <Icon className="h-6 w-6" />
+            {activeBusinesses.length === 0 ? (
+              <div className="mt-12 rounded-3xl border border-[var(--border-default)] bg-[var(--bg-card)] p-8 text-center">
+                <p className="text-sm font-semibold text-[var(--text-primary)]">
+                  No business types are currently open for onboarding.
+                </p>
+                <p className="mt-1 text-xs text-[var(--text-muted)]">
+                  Please check back later or sign in if you manage an active account.
+                </p>
+              </div>
+            ) : (
+              <div className="mt-12 grid grid-cols-1 gap-6 lg:grid-cols-6">
+                {activeBusinesses.map((biz, index) => {
+                  const Icon = BUSINESS_ICONS[biz.slug];
+                  const spanClass = getBentoSpanClass(index, activeBusinesses.length);
+                  return (
+                    <div
+                      key={biz.slug}
+                      className={`${spanClass} flex flex-col justify-between rounded-3xl border border-[var(--border-default)] bg-[var(--bg-card)] p-6 sm:p-7 transition-colors hover:border-[var(--accent-primary)]`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--border-default)] bg-[var(--bg-subtle)] text-[var(--accent-primary)]">
+                            <Icon className="h-6 w-6" />
+                          </div>
+                          <span className="rounded-full border border-[var(--border-default)] bg-[var(--bg-subtle)] px-3 py-1 text-xs font-semibold text-[var(--semantic-positive)]">
+                            Free
+                          </span>
                         </div>
-                        <span className="rounded-full border border-[var(--border-default)] bg-[var(--bg-subtle)] px-3 py-1 text-xs font-semibold text-[var(--semantic-positive)]">
-                          Free
-                        </span>
+
+                        <h3 className="mt-5 text-xl font-semibold text-[var(--text-primary)]">
+                          {biz.name}
+                        </h3>
+                        <p className="mt-2 text-sm leading-relaxed text-[var(--text-muted)]">
+                          {biz.cardSummary}
+                        </p>
+
+                        <div className="mt-5 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-subtle)] p-4">
+                          <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent-primary)]">
+                            Included Capabilities
+                          </div>
+                          <ul className="mt-3 space-y-2 text-xs text-[var(--text-primary)]">
+                            {biz.highlights.slice(0, 4).map((highlight) => (
+                              <li key={highlight} className="flex items-start gap-2">
+                                <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--semantic-positive)]" />
+                                <span>{highlight}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
                       </div>
 
-                      <h3 className="mt-5 text-xl font-semibold text-[var(--text-primary)]">
-                        {biz.name}
-                      </h3>
-                      <p className="mt-2 text-sm leading-relaxed text-[var(--text-muted)]">
-                        {biz.cardSummary}
-                      </p>
-
-                      <div className="mt-5 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-subtle)] p-4">
-                        <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent-primary)]">
-                          Included Capabilities
-                        </div>
-                        <ul className="mt-3 space-y-2 text-xs text-[var(--text-primary)]">
-                          {biz.highlights.slice(0, 4).map((highlight) => (
-                            <li key={highlight} className="flex items-start gap-2">
-                              <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--semantic-positive)]" />
-                              <span>{highlight}</span>
-                            </li>
-                          ))}
-                        </ul>
+                      <div className="mt-6 flex items-center justify-between gap-3 border-t border-[var(--border-default)] pt-5">
+                        <Link
+                          href={`/businesses/${biz.slug}`}
+                          className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-[var(--accent-primary)] px-4 py-2.5 text-xs font-semibold text-[var(--text-on-accent)] transition-colors hover:bg-[var(--accent-primary-hover)]"
+                        >
+                          <span>Explore {biz.name}</span>
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </Link>
+                        <Link
+                          href={`/register-business?type=${biz.businessType}`}
+                          className="inline-flex items-center justify-center rounded-full border border-[var(--border-default)] bg-[var(--bg-page)] px-4 py-2.5 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+                        >
+                          Start
+                        </Link>
                       </div>
                     </div>
-
-                    <div className="mt-6 flex items-center justify-between gap-3 border-t border-[var(--border-default)] pt-5">
-                      <Link
-                        href={`/businesses/${biz.slug}`}
-                        className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-[var(--accent-primary)] px-4 py-2.5 text-xs font-semibold text-[var(--text-on-accent)] transition-colors hover:bg-[var(--accent-primary-hover)]"
-                      >
-                        <span>Explore {biz.name}</span>
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </Link>
-                      <Link
-                        href={`/register-business?type=${biz.businessType}`}
-                        className="inline-flex items-center justify-center rounded-full border border-[var(--border-default)] bg-[var(--bg-page)] px-4 py-2.5 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
-                      >
-                        Start
-                      </Link>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </section>
 
@@ -327,7 +350,7 @@ export default function PublicHomePage() {
           className="border-b border-[var(--border-default)] bg-[var(--bg-card)] py-16 sm:py-20"
         >
           <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-            <PublicFaq />
+            <PublicFaq businesses={activeBusinesses} />
           </div>
         </section>
 
@@ -367,7 +390,15 @@ export default function PublicHomePage() {
         </section>
       </main>
 
-      <PublicFooter />
+      <PublicFooter businesses={activeBusinesses} />
     </div>
+  );
+}
+
+export default function PublicHomePage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[var(--bg-page)]" />}>
+      <PublicHomeContent />
+    </Suspense>
   );
 }

@@ -1,26 +1,25 @@
 import { Suspense } from "react";
 import { getSession } from "@/lib/auth/session";
 import { RegisterBusinessWizard } from "@/components/auth/RegisterBusinessWizard";
+import { getActiveBusinessTypes } from "@/lib/platform/businessTypeControls";
 import type { BusinessType } from "@/generated/prisma/enums";
-
-const VALID_TYPES = new Set<BusinessType>([
-  "KIRYANA",
-  "MEDICAL",
-  "ELECTRONICS",
-  "WHOLESALE",
-  "REAL_ESTATE",
-]);
 
 async function RegisterBusinessLoader({
   searchParams,
 }: {
   searchParams: Promise<{ type?: string }>;
 }) {
-  const [session, query] = await Promise.all([getSession(), searchParams]);
-  const initialBusinessType =
-    query.type && VALID_TYPES.has(query.type as BusinessType)
-      ? (query.type as BusinessType)
-      : "KIRYANA";
+  const [session, query, availableBusinessTypes] = await Promise.all([
+    getSession(),
+    searchParams,
+    getActiveBusinessTypes(),
+  ]);
+
+  const requestedType = query.type as BusinessType | undefined;
+  const initialBusinessType: BusinessType =
+    requestedType && availableBusinessTypes.includes(requestedType)
+      ? requestedType
+      : (availableBusinessTypes[0] ?? "KIRYANA");
 
   return (
     <RegisterBusinessWizard
@@ -34,6 +33,7 @@ async function RegisterBusinessLoader({
           : null
       }
       initialBusinessType={initialBusinessType}
+      availableBusinessTypes={availableBusinessTypes}
     />
   );
 }

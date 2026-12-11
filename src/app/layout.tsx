@@ -13,7 +13,7 @@ const manrope = Manrope({
 export const metadata: Metadata = {
   title: "businessOS — Multi-Vertical Business Operating System",
   description:
-    "Unified POS, Khata, Inventory, Invoicing, and Operations platform built for Kiryana, Medical, Electronics, Wholesale, and Real Estate businesses.",
+    "Unified POS, Khata, Inventory, Invoicing, and Operations platform built for Retail, Medical, Electronics, Wholesale, and Real Estate businesses.",
 };
 
 const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("businessos-theme");var d=document.documentElement;if(t==="dark"){d.setAttribute("data-theme","dark");d.classList.add("dark");}else{d.setAttribute("data-theme","light");d.classList.remove("dark");}}catch(e){}})();`;
