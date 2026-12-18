@@ -3,6 +3,8 @@ import { WorkspaceSidebar } from "@/components/workspace/WorkspaceSidebar";
 import { getUserWorkspaces } from "@/lib/auth/workspaces";
 import { requireWorkspaceAccess } from "@/lib/guards/workspaceGuard";
 
+export const instant = false;
+
 async function WorkspaceShell({
   children,
   params,

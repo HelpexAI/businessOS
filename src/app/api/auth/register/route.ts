@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { Prisma } from "@/generated/prisma/client";
 import { verifyOtpVerificationToken } from "@/lib/auth/otp";
 import { hashPassword } from "@/lib/auth/password";
 import { setSessionCookie } from "@/lib/auth/session";
@@ -86,11 +87,19 @@ export async function POST(req: Request) {
     const trialEndsAt = new Date(Date.now() + TRIAL_DAYS * 24 * 60 * 60 * 1000);
 
     const result = await db.$transaction(async (tx) => {
+      const normalizedPhone = phone || null;
+      const phoneInUse = normalizedPhone
+        ? await tx.user.findUnique({
+            where: { phone: normalizedPhone },
+            select: { id: true },
+          })
+        : null;
+
       const user = await tx.user.create({
         data: {
           email,
           fullName,
-          phone: phone || null,
+          phone: phoneInUse ? null : normalizedPhone,
           passwordHash,
           emailVerifiedAt: new Date(),
         },
@@ -139,6 +148,7 @@ export async function POST(req: Request) {
       {
         sub: result.user.id,
         email: result.user.email,
+        username: null,
         fullName: result.user.fullName,
         isSuperAdmin: result.user.isSuperAdmin,
       },
@@ -164,9 +174,15 @@ export async function POST(req: Request) {
       { status: 201 }
     );
   } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      return NextResponse.json(
+        { error: "An account or workspace with these details already exists." },
+        { status: 409 }
+      );
+    }
     console.error("POST /api/auth/register error:", error);
     return NextResponse.json(
-      { error: "Unable to register business account. Ensure PostgreSQL is running and migrated." },
+      { error: "Unable to register business account. Please check your details and try again." },
       { status: 500 }
     );
   }
