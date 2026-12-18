@@ -1,13 +1,18 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Search, Trash2, X } from "lucide-react";
+import { useAutoDismissState } from "@/hooks/useAutoDismissState";
 import { useSyncedState } from "@/hooks/useSyncedState";
-import { Search } from "lucide-react";
 import {
   Badge,
   Button,
   Card,
   CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
   Select,
   Table,
   TableBody,
@@ -34,10 +39,14 @@ export function AdminUsersClient({
 }: {
   initialUsers: AdminUserDTO[];
 }) {
+  const router = useRouter();
   const [users, setUsers] = useSyncedState<AdminUserDTO[]>(initialUsers);
   const [search, setSearch] = useState("");
   const [accountScope, setAccountScope] = useState<"ALL" | "SINGLE" | "MULTI">("ALL");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmDeleteUser, setConfirmDeleteUser] = useState<AdminUserDTO | null>(null);
+  const [notice, setNotice] = useAutoDismissState(null, 4000);
+  const [error, setError] = useAutoDismissState(null, 4500);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -55,6 +64,8 @@ export function AdminUsersClient({
 
   const toggleActive = async (user: AdminUserDTO) => {
     if (user.isSuperAdmin) return;
+    setNotice(null);
+    setError(null);
     setBusyId(user.id);
     try {
       const res = await fetch("/api/admin/users", {
@@ -62,13 +73,52 @@ export function AdminUsersClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ userId: user.id, isActive: !user.isActive }),
       });
-      if (res.ok) {
-        setUsers((prev) =>
-          prev.map((u) =>
-            u.id === user.id ? { ...u, isActive: !u.isActive } : u
-          )
-        );
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? "Unable to update user status.");
+        return;
       }
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.id === user.id ? { ...u, isActive: !u.isActive } : u
+        )
+      );
+      setNotice(
+        `${user.fullName} ${!user.isActive ? "activated" : "suspended"}.`
+      );
+      router.refresh();
+    } catch {
+      setError("Network error while updating user status.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDeleteUser = async () => {
+    if (!confirmDeleteUser) return;
+    const target = confirmDeleteUser;
+    setNotice(null);
+    setError(null);
+    setBusyId(target.id);
+    try {
+      const res = await fetch("/api/admin/users", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: target.id }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? "Unable to delete user account.");
+        return;
+      }
+      setUsers((prev) => prev.filter((u) => u.id !== target.id));
+      setConfirmDeleteUser(null);
+      setNotice(
+        `Deleted ${target.fullName} (${target.email}) along with ${data.deletedWorkspacesCount ?? 0} owned workspace(s) and all associated data.`
+      );
+      router.refresh();
+    } catch {
+      setError("Network error while deleting user account.");
     } finally {
       setBusyId(null);
     }
@@ -84,6 +134,17 @@ export function AdminUsersClient({
           Audit single-business and multi-workspace owner/staff accounts across the platform.
         </p>
       </div>
+
+      {notice ? (
+        <div className="rounded-[8px] border border-[var(--semantic-positive)] bg-[var(--semantic-positive-soft)] px-3 py-2 text-xs font-medium text-[var(--semantic-positive)]">
+          {notice}
+        </div>
+      ) : null}
+      {error ? (
+        <div className="rounded-[8px] border border-[var(--semantic-negative)] bg-[var(--semantic-negative-soft)] px-3 py-2 text-xs font-medium text-[var(--semantic-negative)]">
+          {error}
+        </div>
+      ) : null}
 
       <Card>
         <CardContent className="grid gap-3 p-4 sm:grid-cols-2">
@@ -166,14 +227,25 @@ export function AdminUsersClient({
                   </TableCell>
                   <TableCell className="text-right">
                     {!u.isSuperAdmin ? (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={busyId === u.id}
-                        onClick={() => void toggleActive(u)}
-                      >
-                        {u.isActive ? "Suspend" : "Activate"}
-                      </Button>
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={busyId === u.id}
+                          onClick={() => void toggleActive(u)}
+                        >
+                          {u.isActive ? "Suspend" : "Activate"}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          disabled={busyId === u.id}
+                          onClick={() => setConfirmDeleteUser(u)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                          <span>Delete</span>
+                        </Button>
+                      </div>
                     ) : null}
                   </TableCell>
                 </TableRow>
@@ -182,6 +254,71 @@ export function AdminUsersClient({
           </TableBody>
         </Table>
       </TableContainer>
+
+      {confirmDeleteUser ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <Card className="w-full max-w-md">
+            <CardHeader>
+              <div>
+                <CardTitle className="text-base">Delete User &amp; All Workspace Data</CardTitle>
+                <CardDescription>
+                  This action permanently deletes the account and cannot be undone.
+                </CardDescription>
+              </div>
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteUser(null)}
+                className="rounded-[6px] border border-[var(--border-default)] p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <X className="h-4 w-4" strokeWidth={1.75} />
+              </button>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="rounded-[8px] border border-[var(--semantic-negative)] bg-[var(--semantic-negative-soft)] p-3 text-xs text-[var(--semantic-negative)]">
+                Deleting <span className="font-semibold">{confirmDeleteUser.fullName}</span> (
+                {confirmDeleteUser.email}) will permanently remove{" "}
+                <span className="font-semibold tabular-nums">
+                  {confirmDeleteUser.workspaceNames.length}
+                </span>{" "}
+                owned workspace(s) and all associated sales, invoices, inventory, khata,
+                batches, properties, expenses, and transactions.
+              </div>
+
+              {confirmDeleteUser.workspaceNames.length > 0 ? (
+                <div className="rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-subtle)] p-3 text-xs">
+                  <p className="font-semibold text-[var(--text-primary)]">
+                    Owned Workspaces to be Deleted:
+                  </p>
+                  <p className="mt-1 text-[var(--text-muted)]">
+                    {confirmDeleteUser.workspaceNames.join(", ")}
+                  </p>
+                </div>
+              ) : null}
+
+              <div className="flex items-center justify-end gap-2 border-t border-[var(--border-default)] pt-3">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setConfirmDeleteUser(null)}
+                  disabled={busyId === confirmDeleteUser.id}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  variant="danger"
+                  size="sm"
+                  disabled={busyId === confirmDeleteUser.id}
+                  onClick={() => void handleDeleteUser()}
+                >
+                  {busyId === confirmDeleteUser.id
+                    ? "Deleting Everything..."
+                    : "Permanently Delete User"}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      ) : null}
     </div>
   );
 }

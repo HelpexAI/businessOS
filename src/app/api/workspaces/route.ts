@@ -58,39 +58,45 @@ export async function POST(req: Request) {
     const monthlyPricePkr = getMonthlyPricePkr(businessType);
     const trialEndsAt = new Date(Date.now() + TRIAL_DAYS * 24 * 60 * 60 * 1000);
 
-    const workspace = await db.$transaction(async (tx) => {
-      const slug = await generateUniqueSlug(tx, businessName);
-      const typeConfig = await tx.businessTypeTabConfig.findUnique({
+    const [slug, typeConfig] = await Promise.all([
+      generateUniqueSlug(db, businessName),
+      db.businessTypeTabConfig.findUnique({
         where: { businessType },
-      });
+        select: { disabledTabs: true },
+      }),
+    ]);
 
-      const created = await tx.businessWorkspace.create({
-        data: {
-          ownerId: session.sub,
-          name: businessName,
-          slug,
-          businessType,
-          phone: phone || null,
-          city: city || null,
-          monthlyPricePkr,
-          trialEndsAt,
-          subscriptionStatus: "TRIAL",
-          disabledTabs: typeConfig?.disabledTabs ?? [],
-        },
-      });
+    const workspace = await db.$transaction(
+      async (tx) => {
+        const created = await tx.businessWorkspace.create({
+          data: {
+            ownerId: session.sub,
+            name: businessName,
+            slug,
+            businessType,
+            phone: phone || null,
+            city: city || null,
+            monthlyPricePkr,
+            trialEndsAt,
+            subscriptionStatus: "TRIAL",
+            disabledTabs: typeConfig?.disabledTabs ?? [],
+          },
+        });
 
-      await tx.businessStaff.create({
-        data: {
-          businessId: created.id,
-          userId: session.sub,
-          role: "OWNER",
-          permissions: ["*"],
-          isActive: true,
-        },
-      });
+        await tx.businessStaff.create({
+          data: {
+            businessId: created.id,
+            userId: session.sub,
+            role: "OWNER",
+            permissions: ["*"],
+            isActive: true,
+          },
+        });
 
-      return created;
-    });
+        return created;
+      },
+      { maxWait: 10000, timeout: 20000 }
+    );
 
     const workspaces = await getUserWorkspaces(session.sub);
 

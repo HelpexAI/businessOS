@@ -30,12 +30,17 @@ export async function getSuspendedBusinessTypes(): Promise<Set<BusinessType>> {
 export async function isBusinessTypeSuspended(
   businessType: BusinessType
 ): Promise<boolean> {
-  const db = getDbClient();
-  const cfg = await db.businessTypeTabConfig.findUnique({
-    where: { businessType },
-    select: { isSuspended: true },
-  });
-  return Boolean(cfg?.isSuspended);
+  try {
+    const db = getDbClient();
+    const cfg = await db.businessTypeTabConfig.findUnique({
+      where: { businessType },
+      select: { isSuspended: true },
+    });
+    return Boolean(cfg?.isSuspended);
+  } catch (err) {
+    console.error("isBusinessTypeSuspended fallback:", err);
+    return false;
+  }
 }
 
 export async function getActiveBusinessTypes(): Promise<BusinessType[]> {

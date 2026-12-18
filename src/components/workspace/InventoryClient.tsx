@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Layers, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { Eye, Layers, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { useSyncedState } from "@/hooks/useSyncedState";
 import {
   Badge,
@@ -353,14 +354,23 @@ export function InventoryClient({
                       )}
                     </TableCell>
                     <TableCell className="text-right">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => openEditDrawer(item)}
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                        <span>Edit</span>
-                      </Button>
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        <Link
+                          href={`/${workspaceId}/inventory/${item.id}`}
+                          className="inline-flex h-7 items-center gap-1 rounded-[8px] border border-[var(--border-default)] bg-[var(--bg-card)] px-2.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          <span>Details</span>
+                        </Link>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => openEditDrawer(item)}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          <span>Edit</span>
+                        </Button>
+                      </div>
                     </TableCell>
                   </TableRow>
                 );

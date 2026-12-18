@@ -70,79 +70,90 @@ export async function POST(req: Request) {
     }
 
     const db = getDbClient();
-    const existingUser = await db.user.findUnique({
-      where: { email },
-      select: { id: true },
-    });
+    const normalizedPhone = phone || null;
+
+    // Run independent read checks and password hashing in parallel BEFORE starting the transaction
+    // to minimize remote DB transaction duration.
+    const [existingUser, phoneInUse, typeConfig, slug, passwordHash] =
+      await Promise.all([
+        db.user.findUnique({
+          where: { email },
+          select: { id: true },
+        }),
+        normalizedPhone
+          ? db.user.findUnique({
+              where: { phone: normalizedPhone },
+              select: { id: true },
+            })
+          : Promise.resolve(null),
+        db.businessTypeTabConfig.findUnique({
+          where: { businessType },
+          select: { disabledTabs: true },
+        }),
+        generateUniqueSlug(db, businessName),
+        hashPassword(password),
+      ]);
 
     if (existingUser) {
       return NextResponse.json(
-        { error: "An account with this email already exists. Please sign in to add another business." },
+        {
+          error:
+            "An account with this email already exists. Please sign in to add another business.",
+        },
         { status: 409 }
       );
     }
 
-    const passwordHash = await hashPassword(password);
     const monthlyPricePkr = getMonthlyPricePkr(businessType);
     const trialEndsAt = new Date(Date.now() + TRIAL_DAYS * 24 * 60 * 60 * 1000);
 
-    const result = await db.$transaction(async (tx) => {
-      const normalizedPhone = phone || null;
-      const phoneInUse = normalizedPhone
-        ? await tx.user.findUnique({
-            where: { phone: normalizedPhone },
-            select: { id: true },
-          })
-        : null;
+    const result = await db.$transaction(
+      async (tx) => {
+        const user = await tx.user.create({
+          data: {
+            email,
+            fullName,
+            phone: phoneInUse ? null : normalizedPhone,
+            passwordHash,
+            emailVerifiedAt: new Date(),
+          },
+          select: {
+            id: true,
+            email: true,
+            fullName: true,
+            isSuperAdmin: true,
+          },
+        });
 
-      const user = await tx.user.create({
-        data: {
-          email,
-          fullName,
-          phone: phoneInUse ? null : normalizedPhone,
-          passwordHash,
-          emailVerifiedAt: new Date(),
-        },
-        select: {
-          id: true,
-          email: true,
-          fullName: true,
-          isSuperAdmin: true,
-        },
-      });
+        const workspace = await tx.businessWorkspace.create({
+          data: {
+            ownerId: user.id,
+            name: businessName,
+            slug,
+            businessType,
+            phone: normalizedPhone,
+            city: city || null,
+            monthlyPricePkr,
+            trialEndsAt,
+            subscriptionStatus: "TRIAL",
+            disabledTabs: typeConfig?.disabledTabs ?? [],
+          },
+        });
 
-      const slug = await generateUniqueSlug(tx, businessName);
-      const typeConfig = await tx.businessTypeTabConfig.findUnique({
-        where: { businessType },
-      });
+        await tx.businessStaff.create({
+          data: {
+            businessId: workspace.id,
+            userId: user.id,
+            role: "OWNER",
+            permissions: ["*"],
+            isActive: true,
+          },
+        });
 
-      const workspace = await tx.businessWorkspace.create({
-        data: {
-          ownerId: user.id,
-          name: businessName,
-          slug,
-          businessType,
-          phone: phone || null,
-          city: city || null,
-          monthlyPricePkr,
-          trialEndsAt,
-          subscriptionStatus: "TRIAL",
-          disabledTabs: typeConfig?.disabledTabs ?? [],
-        },
-      });
-
-      await tx.businessStaff.create({
-        data: {
-          businessId: workspace.id,
-          userId: user.id,
-          role: "OWNER",
-          permissions: ["*"],
-          isActive: true,
-        },
-      });
-
-      return { user, workspace };
-    });
+        return { user, workspace };
+      },
+      { maxWait: 10000, timeout: 20000 }
+    );
 
     await setSessionCookie(
       {
@@ -182,7 +193,12 @@ export async function POST(req: Request) {
     }
     console.error("POST /api/auth/register error:", error);
     return NextResponse.json(
-      { error: "Unable to register business account. Please check your details and try again." },
+      {
+        error:
+          error instanceof Error && error.message
+            ? `Unable to create workspace: ${error.message}`
+            : "Unable to create workspace. Please try again.",
+      },
       { status: 500 }
     );
   }
